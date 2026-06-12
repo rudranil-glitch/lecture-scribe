@@ -1,0 +1,781 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Lecture Scribe — Voice to Notes</title>
+<style>
+  :root{
+    --ink:#1b1d22;
+    --paper:#faf7f0;
+    --rule:#d8d2c4;
+    --accent:#c1502e;
+    --accent-soft:#f0ddd3;
+    --mic-on:#2e7d4f;
+    --mono: "JetBrains Mono", "Courier New", monospace;
+    --serif: "Source Serif Pro", Georgia, serif;
+    --sans: "Inter", -apple-system, sans-serif;
+  }
+
+  *{box-sizing:border-box; margin:0; padding:0;}
+
+  body{
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--sans);
+    line-height:1.5;
+    min-height:100vh;
+  }
+
+  /* ---------- Header ---------- */
+  header{
+    border-bottom:2px solid var(--ink);
+    padding:1.5rem 1.5rem 1rem;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    flex-wrap:wrap;
+    gap:1rem;
+  }
+  header h1{
+    font-family:var(--serif);
+    font-size:clamp(1.6rem, 4vw, 2.4rem);
+    font-weight:700;
+    letter-spacing:-0.01em;
+  }
+  header h1 span{ color:var(--accent); }
+  .tag{
+    font-family:var(--mono);
+    font-size:0.75rem;
+    text-transform:uppercase;
+    letter-spacing:0.12em;
+    color:#777;
+  }
+
+  /* ---------- Layout ---------- */
+  main{
+    max-width:920px;
+    margin:0 auto;
+    padding:2rem 1.5rem 4rem;
+  }
+
+  .panel{
+    border:1px solid var(--rule);
+    border-radius:4px;
+    padding:1.5rem;
+    margin-bottom:1.5rem;
+    background:#fff;
+  }
+  .panel h2{
+    font-family:var(--mono);
+    font-size:0.78rem;
+    text-transform:uppercase;
+    letter-spacing:0.14em;
+    color:#888;
+    margin-bottom:1rem;
+    display:flex;
+    align-items:center;
+    gap:0.6rem;
+  }
+  .panel h2::after{
+    content:"";
+    flex:1;
+    height:1px;
+    background:var(--rule);
+  }
+
+  /* ---------- Controls ---------- */
+  .controls{
+    display:flex;
+    align-items:center;
+    gap:1rem;
+    flex-wrap:wrap;
+  }
+  button{
+    font-family:var(--sans);
+    font-weight:600;
+    font-size:0.95rem;
+    border:1px solid var(--ink);
+    background:var(--ink);
+    color:var(--paper);
+    padding:0.7rem 1.4rem;
+    border-radius:3px;
+    cursor:pointer;
+    transition:transform 0.08s ease, opacity 0.15s ease;
+  }
+  button:hover{ opacity:0.85; }
+  button:active{ transform:scale(0.97); }
+  button:disabled{
+    opacity:0.4;
+    cursor:not-allowed;
+  }
+  button.secondary{
+    background:transparent;
+    color:var(--ink);
+  }
+  button.record.recording{
+    background:var(--mic-on);
+    border-color:var(--mic-on);
+  }
+  button:focus-visible{
+    outline:2px solid var(--accent);
+    outline-offset:2px;
+  }
+
+  .status{
+    font-family:var(--mono);
+    font-size:0.8rem;
+    color:#777;
+    display:flex;
+    align-items:center;
+    gap:0.5rem;
+  }
+  .dot{
+    width:9px; height:9px;
+    border-radius:50%;
+    background:#bbb;
+    transition:background 0.2s ease;
+  }
+  .dot.live{
+    background:var(--mic-on);
+    box-shadow:0 0 0 0 rgba(46,125,79,0.6);
+    animation:pulse 1.6s infinite;
+  }
+  @keyframes pulse{
+    0%{ box-shadow:0 0 0 0 rgba(46,125,79,0.5); }
+    70%{ box-shadow:0 0 0 8px rgba(46,125,79,0); }
+    100%{ box-shadow:0 0 0 0 rgba(46,125,79,0); }
+  }
+
+  /* ---------- Transcript ---------- */
+  #transcript{
+    font-family:var(--serif);
+    font-size:1.02rem;
+    line-height:1.7;
+    min-height:140px;
+    max-height:320px;
+    overflow-y:auto;
+    white-space:pre-wrap;
+    color:#333;
+    padding-top:0.25rem;
+  }
+  #transcript .interim{ color:#aaa; font-style:italic; }
+  #transcript:empty::before,
+  #transcript.empty::before{
+    content:"Press \"Start lecture\" and begin speaking — your transcript will appear here as you go.";
+    color:#aaa;
+    font-style:italic;
+  }
+
+  textarea.manual{
+    width:100%;
+    min-height:120px;
+    border:1px solid var(--rule);
+    border-radius:3px;
+    padding:0.75rem;
+    font-family:var(--serif);
+    font-size:1rem;
+    resize:vertical;
+    background:#fdfbf6;
+  }
+  textarea.manual:focus{ outline:2px solid var(--accent); outline-offset:1px; }
+
+  .or-divider{
+    display:flex;
+    align-items:center;
+    gap:0.75rem;
+    margin:1.25rem 0;
+    font-family:var(--mono);
+    font-size:0.7rem;
+    text-transform:uppercase;
+    letter-spacing:0.14em;
+    color:#999;
+  }
+  .or-divider::before, .or-divider::after{
+    content:"";
+    flex:1;
+    height:1px;
+    background:var(--rule);
+  }
+
+  .sample-row{
+    display:flex;
+    align-items:center;
+    gap:0.75rem;
+    margin-top:0.6rem;
+    flex-wrap:wrap;
+  }
+  button.small{
+    padding:0.45rem 0.9rem;
+    font-size:0.8rem;
+  }
+  .hint-inline{
+    font-size:0.8rem;
+    color:#999;
+  }
+
+  /* ---------- Generate ---------- */
+  .generate-row{
+    display:flex;
+    justify-content:flex-end;
+    margin-top:1rem;
+  }
+  .generate-row button{
+    background:var(--accent);
+    border-color:var(--accent);
+    color:#fff;
+    font-size:1rem;
+    padding:0.85rem 2rem;
+  }
+
+  /* ---------- Tabs ---------- */
+  .tabs{
+    display:flex;
+    border-bottom:2px solid var(--ink);
+    margin-bottom:1.25rem;
+    gap:0;
+  }
+  .tabs button{
+    background:transparent;
+    border:none;
+    color:#999;
+    border-radius:0;
+    padding:0.6rem 1.1rem;
+    font-family:var(--mono);
+    font-size:0.78rem;
+    text-transform:uppercase;
+    letter-spacing:0.1em;
+    border-bottom:3px solid transparent;
+    margin-bottom:-2px;
+  }
+  .tabs button.active{
+    color:var(--ink);
+    border-bottom:3px solid var(--accent);
+  }
+  .tabs button:hover{ opacity:1; color:var(--ink); }
+
+  .tab-content{ display:none; }
+  .tab-content.active{ display:block; }
+
+  /* Notes */
+  #notesOutput h3{
+    font-family:var(--serif);
+    font-size:1.2rem;
+    margin:1.1rem 0 0.4rem;
+    color:var(--accent);
+  }
+  #notesOutput h3:first-child{ margin-top:0; }
+  #notesOutput ul{ margin:0.4rem 0 0.4rem 1.3rem; }
+  #notesOutput p{ margin:0.4rem 0; }
+
+  /* Quiz */
+  .quiz-item{
+    border:1px solid var(--rule);
+    border-radius:3px;
+    padding:1rem;
+    margin-bottom:0.9rem;
+    background:#fdfbf6;
+  }
+  .quiz-item .q{
+    font-weight:600;
+    margin-bottom:0.6rem;
+  }
+  .quiz-item .opts{ display:grid; gap:0.45rem; margin-bottom:0.6rem; }
+  .quiz-item label{
+    display:flex;
+    gap:0.5rem;
+    align-items:flex-start;
+    cursor:pointer;
+    font-size:0.95rem;
+    padding:0.35rem 0.5rem;
+    border-radius:3px;
+    border:1px solid transparent;
+  }
+  .quiz-item label:hover{ background:var(--accent-soft); }
+  .quiz-item label.correct{ background:#e3f2e8; border-color:var(--mic-on); }
+  .quiz-item label.incorrect{ background:#fbe6e1; border-color:var(--accent); }
+  .quiz-item .reveal{
+    font-size:0.85rem;
+    color:#777;
+    font-family:var(--mono);
+    display:none;
+  }
+  .quiz-item.answered .reveal{ display:block; }
+
+  /* Flashcards */
+  .flash-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fill, minmax(220px, 1fr));
+    gap:1rem;
+  }
+  .flashcard{
+    perspective:1000px;
+    height:150px;
+    cursor:pointer;
+  }
+  .flashcard-inner{
+    position:relative;
+    width:100%; height:100%;
+    transition:transform 0.5s;
+    transform-style:preserve-3d;
+  }
+  .flashcard.flipped .flashcard-inner{ transform:rotateY(180deg); }
+  .flashcard-face{
+    position:absolute;
+    width:100%; height:100%;
+    backface-visibility:hidden;
+    border:1px solid var(--rule);
+    border-radius:4px;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+    padding:1rem;
+    font-size:0.95rem;
+    background:#fdfbf6;
+  }
+  .flashcard-face.front{ font-weight:600; }
+  .flashcard-face.back{
+    transform:rotateY(180deg);
+    background:var(--accent-soft);
+  }
+  .flash-label{
+    position:absolute;
+    top:0.5rem; left:0.6rem;
+    font-family:var(--mono);
+    font-size:0.65rem;
+    text-transform:uppercase;
+    letter-spacing:0.1em;
+    color:#aaa;
+  }
+
+  /* Key terms */
+  .term{
+    border-bottom:1px solid var(--rule);
+    padding:0.6rem 0;
+  }
+  .term:last-child{ border-bottom:none; }
+  .term dt{
+    font-weight:700;
+    color:var(--accent);
+    font-family:var(--serif);
+    font-size:1.05rem;
+  }
+  .term dd{ color:#555; margin-top:0.2rem; }
+
+  /* Misc */
+  .empty-state{
+    color:#999;
+    font-style:italic;
+    font-size:0.95rem;
+  }
+  .error-box{
+    border:1px solid var(--accent);
+    background:var(--accent-soft);
+    color:#7a2e16;
+    padding:0.85rem 1rem;
+    border-radius:3px;
+    font-size:0.9rem;
+    margin-top:1rem;
+  }
+
+  .loading{
+    display:flex;
+    align-items:center;
+    gap:0.6rem;
+    color:#777;
+    font-family:var(--mono);
+    font-size:0.85rem;
+  }
+  .spinner{
+    width:14px; height:14px;
+    border:2px solid var(--rule);
+    border-top-color:var(--accent);
+    border-radius:50%;
+    animation:spin 0.7s linear infinite;
+  }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+
+  @media (prefers-reduced-motion: reduce){
+    .dot.live{ animation:none; }
+    .spinner{ animation:spin 1.4s linear infinite; }
+    .flashcard-inner{ transition:none; }
+  }
+
+  footer{
+    text-align:center;
+    font-family:var(--mono);
+    font-size:0.7rem;
+    color:#aaa;
+    padding:2rem 1.5rem;
+    letter-spacing:0.08em;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Lecture<span>Scribe</span></h1>
+  <div class="tag">Voice → Notes → Quiz → Flashcards</div>
+</header>
+
+<main>
+
+  <!-- Recording panel -->
+  <section class="panel">
+    <h2>01 — Capture</h2>
+    <div class="controls">
+      <button id="recordBtn" class="record">Start lecture</button>
+      <button id="clearBtn" class="secondary">Clear</button>
+      <div class="status">
+        <span class="dot" id="statusDot"></span>
+        <span id="statusText">Idle</span>
+      </div>
+    </div>
+
+    <div id="transcript" class="empty" style="margin-top:1.25rem;"></div>
+
+    <div class="or-divider">or paste / type a transcript</div>
+    <textarea class="manual" id="manualInput" placeholder="Paste lecture notes or a transcript here if you'd rather not record live..."></textarea>
+    <div class="sample-row">
+      <button id="sampleBtn" class="secondary small">Load sample transcript</button>
+      <span class="hint-inline">Use this to test the AI step without recording.</span>
+    </div>
+
+    <div class="generate-row">
+      <button id="generateBtn">Generate study notes</button>
+    </div>
+    <div id="errorBox"></div>
+  </section>
+
+  <!-- Output panel -->
+  <section class="panel" id="outputPanel" style="display:none;">
+    <h2>02 — Study Pack</h2>
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="notes">Notes</button>
+      <button class="tab-btn" data-tab="quiz">Quiz</button>
+      <button class="tab-btn" data-tab="flashcards">Flashcards</button>
+      <button class="tab-btn" data-tab="terms">Key Terms</button>
+    </div>
+
+    <div class="tab-content active" id="tab-notes">
+      <div id="notesOutput" class="empty-state">No notes yet.</div>
+    </div>
+    <div class="tab-content" id="tab-quiz">
+      <div id="quizOutput" class="empty-state">No quiz yet.</div>
+    </div>
+    <div class="tab-content" id="tab-flashcards">
+      <div id="flashOutput" class="empty-state">No flashcards yet.</div>
+    </div>
+    <div class="tab-content" id="tab-terms">
+      <div id="termsOutput" class="empty-state">No key terms yet.</div>
+    </div>
+  </section>
+
+</main>
+
+<footer>BUILT WITH WEB SPEECH API + GEMINI — TRANSCRIPTION RUNS LOCALLY, NOTES VIA SECURE SERVER</footer>
+
+<script>
+(function(){
+  const recordBtn = document.getElementById('recordBtn');
+  const clearBtn = document.getElementById('clearBtn');
+  const generateBtn = document.getElementById('generateBtn');
+  const transcriptEl = document.getElementById('transcript');
+  const manualInput = document.getElementById('manualInput');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const errorBox = document.getElementById('errorBox');
+  const outputPanel = document.getElementById('outputPanel');
+
+  const SAMPLE_TRANSCRIPT = `Today we're going to talk about how computer networks are organized using the OSI model.
+The OSI model has seven layers. The physical layer deals with the actual cables, connectors,
+and electrical signals that carry raw bits between devices. Above that is the data link layer,
+which handles how data is framed and how devices on the same local network address each other
+using MAC addresses. The network layer is where IP addressing and routing happen — this is the
+layer that decides how a packet gets from one network to another, often using protocols like
+OSPF for dynamic routing. The transport layer, which uses TCP or UDP, is responsible for
+reliable delivery, ordering, and error checking between end hosts. TCP establishes a connection
+using a three-way handshake before sending data, while UDP just sends packets without setting
+up a connection, which makes it faster but less reliable. The session, presentation, and
+application layers sit above that and deal with things like maintaining communication sessions,
+formatting or encrypting data, and providing the actual services users interact with, like web
+browsers and email clients. Understanding this layered model helps engineers troubleshoot
+network problems by isolating which layer is failing.`;
+
+  document.getElementById('sampleBtn').addEventListener('click', () => {
+    manualInput.value = SAMPLE_TRANSCRIPT;
+    errorBox.innerHTML = '';
+  });
+
+  let finalTranscript = '';
+  let finalizedCount = 0;
+  let recognition = null;
+  let recognizing = false;
+
+  // ---------- Speech recognition setup ----------
+  const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  if(!SpeechRecognition){
+    recordBtn.disabled = true;
+    statusText.textContent = 'Speech recognition not supported in this browser';
+    showError('Live transcription needs Chrome or Edge. You can still paste a transcript below and generate notes.');
+  } else {
+    recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.lang = 'en-US';
+
+    recognition.onresult = (event) => {
+      let interim = '';
+      // Re-process from index 0 each time so we never miss results that
+      // were already final in a previous event but not yet flushed.
+      for(let i = 0; i < event.results.length; i++){
+        const text = event.results[i][0].transcript;
+        if(event.results[i].isFinal){
+          if(i >= finalizedCount){
+            finalTranscript += text + ' ';
+            finalizedCount = i + 1;
+          }
+        } else {
+          interim += text;
+        }
+      }
+      renderTranscript(interim);
+    };
+
+    recognition.onerror = (event) => {
+      if(event.error === 'no-speech') return;
+      if(event.error === 'aborted') return;
+      showError('Speech recognition error: ' + event.error + '. You can still paste text below.');
+      stopRecording();
+    };
+
+    recognition.onend = () => {
+      // Browsers (esp. Chrome) auto-stop after ~60s of continuous speech
+      // or on long pauses. Restart immediately and reset the per-session
+      // result counter, since the next session's results array starts at 0.
+      finalizedCount = 0;
+      if(recognizing){
+        try{ recognition.start(); }catch(e){
+          // start() can throw if called too quickly after stop; retry shortly
+          setTimeout(() => { if(recognizing){ try{ recognition.start(); }catch(e2){} } }, 250);
+        }
+      }
+    };
+  }
+
+  function renderTranscript(interim){
+    transcriptEl.classList.remove('empty');
+    let html = escapeHtml(finalTranscript);
+    if(interim){
+      html += '<span class="interim">' + escapeHtml(interim) + '</span>';
+    }
+    transcriptEl.innerHTML = html || '';
+    if(!finalTranscript && !interim) transcriptEl.classList.add('empty');
+    transcriptEl.scrollTop = transcriptEl.scrollHeight;
+  }
+
+  function escapeHtml(str){
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  recordBtn.addEventListener('click', () => {
+    if(!recognition) return;
+    if(!recognizing){
+      startRecording();
+    } else {
+      stopRecording();
+    }
+  });
+
+  function startRecording(){
+    try{
+      recognition.start();
+      recognizing = true;
+      recordBtn.textContent = 'Stop lecture';
+      recordBtn.classList.add('recording');
+      statusDot.classList.add('live');
+      statusText.textContent = 'Listening...';
+      errorBox.innerHTML = '';
+    }catch(e){
+      showError('Could not start microphone: ' + e.message);
+    }
+  }
+
+  function stopRecording(){
+    recognizing = false;
+    try{ recognition.stop(); }catch(e){}
+    recordBtn.textContent = 'Start lecture';
+    recordBtn.classList.remove('recording');
+    statusDot.classList.remove('live');
+    statusText.textContent = finalTranscript ? 'Stopped' : 'Idle';
+  }
+
+  clearBtn.addEventListener('click', () => {
+    finalTranscript = '';
+    finalizedCount = 0;
+    transcriptEl.innerHTML = '';
+    transcriptEl.classList.add('empty');
+    manualInput.value = '';
+    errorBox.innerHTML = '';
+    outputPanel.style.display = 'none';
+  });
+
+  function showError(msg){
+    errorBox.innerHTML = '<div class="error-box">' + escapeHtml(msg) + '</div>';
+  }
+
+  // ---------- Generation ----------
+  generateBtn.addEventListener('click', async () => {
+    const transcript = (finalTranscript + ' ' + manualInput.value).trim();
+    if(!transcript || transcript.length < 20){
+      showError('Add more lecture content first — record some speech or paste a transcript (at least a sentence or two).');
+      return;
+    }
+
+    errorBox.innerHTML = '';
+    generateBtn.disabled = true;
+    generateBtn.innerHTML = '<span class="loading"><span class="spinner"></span> Generating study pack...</span>';
+
+    try{
+      const result = await generateStudyPack(transcript);
+      renderNotes(result.notes);
+      renderQuiz(result.quiz);
+      renderFlashcards(result.flashcards);
+      renderTerms(result.key_terms);
+      outputPanel.style.display = 'block';
+      outputPanel.scrollIntoView({ behavior:'smooth', block:'start' });
+    }catch(err){
+      showError('Generation failed: ' + err.message);
+    } finally {
+      generateBtn.disabled = false;
+      generateBtn.textContent = 'Generate study notes';
+    }
+  });
+
+  async function generateStudyPack(transcript){
+    const response = await fetch('/api/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transcript })
+    });
+
+    if(!response.ok){
+      let detail = '';
+      try{ detail = (await response.json()).error || ''; }catch(e){}
+      throw new Error(detail || ('Server error ' + response.status));
+    }
+
+    return await response.json();
+  }
+
+  // ---------- Rendering ----------
+  function renderNotes(notes){
+    const el = document.getElementById('notesOutput');
+    if(!notes || !notes.length){ el.innerHTML = '<div class="empty-state">No notes generated.</div>'; return; }
+    el.innerHTML = notes.map(section => {
+      const pts = (section.points || []).map(p => '<li>' + escapeHtml(p) + '</li>').join('');
+      return '<h3>' + escapeHtml(section.heading) + '</h3><ul>' + pts + '</ul>';
+    }).join('');
+  }
+
+  function renderQuiz(quiz){
+    const el = document.getElementById('quizOutput');
+    if(!quiz || !quiz.length){ el.innerHTML = '<div class="empty-state">No quiz generated.</div>'; return; }
+    el.innerHTML = '';
+    quiz.forEach((item, qi) => {
+      const wrap = document.createElement('div');
+      wrap.className = 'quiz-item';
+      const q = document.createElement('div');
+      q.className = 'q';
+      q.textContent = (qi+1) + '. ' + item.question;
+      wrap.appendChild(q);
+
+      const opts = document.createElement('div');
+      opts.className = 'opts';
+      item.options.forEach((opt, oi) => {
+        const label = document.createElement('label');
+        const input = document.createElement('input');
+        input.type = 'radio';
+        input.name = 'q' + qi;
+        input.value = oi;
+        label.appendChild(input);
+        const span = document.createElement('span');
+        span.textContent = opt;
+        label.appendChild(span);
+        opts.appendChild(label);
+
+        input.addEventListener('change', () => {
+          wrap.classList.add('answered');
+          opts.querySelectorAll('label').forEach((l, idx) => {
+            l.classList.remove('correct','incorrect');
+            if(idx === item.correctIndex) l.classList.add('correct');
+            else if(idx === oi) l.classList.add('incorrect');
+          });
+          reveal.textContent = oi === item.correctIndex
+            ? 'Correct.'
+            : 'Correct answer: ' + item.options[item.correctIndex];
+        });
+      });
+      wrap.appendChild(opts);
+
+      const reveal = document.createElement('div');
+      reveal.className = 'reveal';
+      wrap.appendChild(reveal);
+
+      el.appendChild(wrap);
+    });
+  }
+
+  function renderFlashcards(cards){
+    const el = document.getElementById('flashOutput');
+    if(!cards || !cards.length){ el.innerHTML = '<div class="empty-state">No flashcards generated.</div>'; return; }
+    el.innerHTML = '';
+    const grid = document.createElement('div');
+    grid.className = 'flash-grid';
+    cards.forEach((card, i) => {
+      const fc = document.createElement('div');
+      fc.className = 'flashcard';
+      fc.innerHTML = `
+        <div class="flashcard-inner">
+          <div class="flashcard-face front"><span class="flash-label">Card ${i+1}</span>${escapeHtml(card.front)}</div>
+          <div class="flashcard-face back"><span class="flash-label">Answer</span>${escapeHtml(card.back)}</div>
+        </div>`;
+      fc.addEventListener('click', () => fc.classList.toggle('flipped'));
+      grid.appendChild(fc);
+    });
+    el.appendChild(grid);
+  }
+
+  function renderTerms(terms){
+    const el = document.getElementById('termsOutput');
+    if(!terms || !terms.length){ el.innerHTML = '<div class="empty-state">No key terms generated.</div>'; return; }
+    const dl = document.createElement('dl');
+    terms.forEach(t => {
+      const div = document.createElement('div');
+      div.className = 'term';
+      div.innerHTML = '<dt>' + escapeHtml(t.term) + '</dt><dd>' + escapeHtml(t.definition) + '</dd>';
+      dl.appendChild(div);
+    });
+    el.innerHTML = '';
+    el.appendChild(dl);
+  }
+
+  // ---------- Tabs ----------
+  document.querySelectorAll('.tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('tab-' + btn.dataset.tab).classList.add('active');
+    });
+  });
+
+})();
+</script>
+
+</body>
+</html>

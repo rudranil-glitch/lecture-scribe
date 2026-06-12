@@ -1,0 +1,9 @@
+{
+  "name": "lecture-scribe",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Voice-to-notes lecture assistant: live speech transcription + AI-generated study notes, quiz, and flashcards.",
+  "scripts": {
+    "dev": "vercel dev"
+  }
+}
